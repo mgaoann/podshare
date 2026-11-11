@@ -1,0 +1,66 @@
+<!doctype html>
+<html><head><title>Report</title></head>
+<body>
+<h1>Listening Report</h1>
+<p><a href="/entries">Entries</a></p>
+
+<form method="get">
+  User:
+  <select name="user_id">
+    <option value="">All</option>
+    {% for u in users %}
+    <option value="{{ u.user_id }}"
+      {{ 'selected' if args.get('user_id') == u.user_id|string }}>{{ u.username }}</option>
+    {% endfor %}
+  </select>
+
+  Genre:
+  <select name="genre_id">
+    <option value="">All</option>
+    {% for g in genres %}
+    <option value="{{ g.genre_id }}"
+      {{ 'selected' if args.get('genre_id') == g.genre_id|string }}>{{ g.name }}</option>
+    {% endfor %}
+  </select>
+
+  Status:
+  <select name="status">
+    <option value="">All</option>
+    {% for s in statuses %}
+    <option value="{{ s }}" {{ 'selected' if args.get('status') == s }}>{{ s }}</option>
+    {% endfor %}
+  </select>
+
+  <br><br>
+  Finished from: <input type="date" name="date_from" value="{{ args.get('date_from', '') }}">
+  to: <input type="date" name="date_to" value="{{ args.get('date_to', '') }}">
+  Min rating: <input type="number" name="min_rating" min="1" max="5" style="width:3em"
+                     value="{{ args.get('min_rating', '') }}">
+  <button type="submit">Run report</button>
+  <a href="/report">Reset</a>
+</form>
+
+<h2>Summary</h2>
+<ul>
+  <li>Entries: {{ stats.total_entries }}</li>
+  <li>Average rating: {{ stats.avg_rating if stats.avg_rating is not none else 'n/a' }}</li>
+  <li>Total hours: {{ stats.total_hours if stats.total_hours is not none else 0 }}</li>
+  <li>Average episode length (min): {{ stats.avg_episode_min if stats.avg_episode_min is not none else 'n/a' }}</li>
+  <li>Completion rate: {{ stats.completion_pct if stats.completion_pct is not none else 'n/a' }}%</li>
+</ul>
+
+<h2>Results ({{ rows|length }})</h2>
+<table border="1" cellpadding="4">
+  <tr>
+    <th>User</th><th>Show</th><th>Episode</th><th>Genre</th><th>Min</th>
+    <th>Status</th><th>Rating</th><th>Finished</th><th>Tags</th>
+  </tr>
+  {% for r in rows %}
+  <tr>
+    <td>{{ r.username }}</td><td>{{ r.show_title }}</td><td>{{ r.episode_title }}</td>
+    <td>{{ r.genre }}</td><td>{{ r.duration_min }}</td><td>{{ r.status }}</td>
+    <td>{{ r.rating or '' }}</td><td>{{ r.date_finished or '' }}</td><td>{{ r.tags or '' }}</td>
+  </tr>
+  {% endfor %}
+</table>
+</body></html>

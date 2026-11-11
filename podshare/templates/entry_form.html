@@ -1,0 +1,57 @@
+<!doctype html>
+<html><head><title>{{ 'Edit' if entry and entry.entry_id else 'New' }} Entry</title></head>
+<body>
+<h1>{{ 'Edit' if entry and entry.entry_id else 'New' }} Entry</h1>
+<p><a href="/entries">Back to list</a></p>
+
+{% if error %}<p style="color:red"><b>{{ error }}</b></p>{% endif %}
+
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <p>User:
+    <select name="user_id" required>
+      {% for u in users %}
+      <option value="{{ u.user_id }}"
+        {{ 'selected' if entry and entry.user_id == u.user_id }}>{{ u.username }}</option>
+      {% endfor %}
+    </select>
+  </p>
+
+  <p>Episode:
+    <select name="episode_id" required>
+      {% for e in episodes %}
+      <option value="{{ e.episode_id }}"
+        {{ 'selected' if entry and entry.episode_id == e.episode_id }}>{{ e.label }}</option>
+      {% endfor %}
+    </select>
+  </p>
+
+  <p>Status:
+    <select name="status">
+      {% for s in statuses %}
+      <option value="{{ s }}" {{ 'selected' if entry and entry.status == s }}>{{ s }}</option>
+      {% endfor %}
+    </select>
+  </p>
+
+  <p>Rating (1-5): <input type="number" name="rating" min="1" max="5"
+       value="{{ entry.rating if entry and entry.rating else '' }}"></p>
+
+  <p>Date finished (only saved if status is "finished"):
+     <input type="date" name="date_finished"
+       value="{{ entry.date_finished if entry and entry.date_finished else '' }}"></p>
+
+  <p>Tags:
+    {% for t in tags %}
+    <label><input type="checkbox" name="tag_ids" value="{{ t.tag_id }}"
+      {{ 'checked' if t.tag_id in selected_tags }}> {{ t.name }}</label>
+    {% endfor %}
+  </p>
+
+  <p>Notes:<br>
+    <textarea name="notes" rows="3" cols="40">{{ entry.notes if entry and entry.notes else '' }}</textarea>
+  </p>
+
+  <button type="submit">Save</button>
+</form>
+</body></html>

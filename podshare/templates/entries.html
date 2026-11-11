@@ -1,0 +1,33 @@
+<!doctype html>
+<html><head><title>Library Entries</title></head>
+<body>
+<h1>Library Entries</h1>
+<p><a href="/entries/new">Add entry</a> | <a href="/report">Report</a></p>
+
+<table border="1" cellpadding="4">
+  <tr>
+    <th>ID</th><th>User</th><th>Show</th><th>Episode</th>
+    <th>Status</th><th>Rating</th><th>Finished</th><th>Actions</th>
+  </tr>
+  {% for e in entries %}
+  <tr>
+    <td>{{ e.entry_id }}</td>
+    <td>{{ e.username }}</td>
+    <td>{{ e.show_title }}</td>
+    <td>{{ e.episode_title }}</td>
+    <td>{{ e.status }}</td>
+    <td>{{ e.rating or '' }}</td>
+    <td>{{ e.date_finished or '' }}</td>
+    <td>
+      <a href="/entries/{{ e.entry_id }}/edit">Edit</a>
+      <form method="post" action="/entries/{{ e.entry_id }}/delete" style="display:inline"
+            onsubmit="return confirm('Delete this entry?');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit">Delete</button>
+      </form>
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+<p>Showing the 100 most recent entries.</p>
+</body></html>
