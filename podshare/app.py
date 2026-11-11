@@ -50,7 +50,6 @@ def to_date(value):
     except (TypeError, ValueError):
         abort(400, "Invalid date")
 
-
 def read_entry_form(f):
     """Validate form values and return a tuple of SQL parameters.
     Blank strings become NULL; date_finished only allowed when finished."""
@@ -65,7 +64,6 @@ def read_entry_form(f):
     return (to_int(f.get("user_id")), to_int(f.get("episode_id")), status,
             rating, date_finished, notes)
 
-
 def render_form(entry, selected_tags, error=None):
     with get_conn() as conn, conn.cursor() as cur:
         users, episodes, tags = load_form_options(cur)
@@ -73,7 +71,6 @@ def render_form(entry, selected_tags, error=None):
                            episodes=episodes, tags=tags,
                            selected_tags=selected_tags, statuses=STATUSES,
                            error=error)
-
 
 def form_as_entry(f):
     """Rebuild an 'entry' dict from submitted form data (to redisplay on error)."""
@@ -83,3 +80,93 @@ def form_as_entry(f):
         "date_finished": f.get("date_finished") or None,
         "notes": f.get("notes") or None,
     }
+
+# add/edit/delete library entries
+# ----------------------------------------------------------
+
+@app.route("/")
+def home():
+    return redirect(url_for("list_entries"))
+
+@app.route("/entries")
+def list_entries():
+    with get_conn() as conn, conn.cursor() as cur:
+        cur.execute("""
+            SELECT le.entry_id, u.username, s.title AS show_title,
+                e.title AS episode_title, le.status, le.rating,
+                le.date_finished
+            FROM library_entries le
+            JOIN users u ON u.user_id = le.user_id
+            JOIN episodes e on e.episode_id = le.episode_id
+            JOIN shows s ON s.show_id = e.show_id
+            ORDER BY le.entry_id DESC
+            LIMIT 100""")
+        rows = cur.fetchall()
+    return render_template("entries.html", entries=rows)
+
+@app.route("/entries/new", methods=["GET", "POST"])
+def new_entry():
+    if request.method == "POST":
+        selected = [to_int(t) for t in request.form.getlist("tag_ids")]
+        try:
+            # entry and all its tags succeed or fail together
+            with get_conn() as conn, conn.cursor() as cur:
+                cur.execute("""
+                    INSERT INTO library_entries
+                      (user_id, episode_id, status, rating, date_finished, notes)
+                    VALUES (%s,%s,%s,%s,%s,%s) RETURNING entry_id""",
+                    read_entry_form(request.form))
+                entry_id = cur.fetchone()["entry_id"]
+                for tag_id in selected:
+                    cur.execute("INSERT INTO entry_tags (entry_id, tag_id) "
+                                "VALUES (%s,%s)", (entry_id, tag_id))
+            return redirect(url_for("list_entries"))
+        except psycopg.errors.UniqueViolation:
+            return render_form(form_as_entry(request.form), selected,
+                               "That user already has this episode in their library.")
+        except psycopg.errors.IntegrityError as e:
+            return render_form(form_as_entry(request.form), selected,
+                               f"Invalid data: {e.diag.message_primary}")
+    return render_form(None, [])
+
+@app.route("/entries/<int:entry_id>/edit", methods=["GET", "POST"])
+def edit_entry(entry_id):
+    if request.method == "POST":
+        selected = [to_int(t) for t in request.form.getlist("tag_ids")]
+        try:
+            with get_conn() as conn, conn.cursor() as cur:
+                cur.execute("""UPDATE library_entries
+                               SET user_id=%s, episode_id=%s, status=%s,
+                                   rating=%s, date_finished=%s, notes=%s
+                               WHERE entry_id=%s""",
+                            read_entry_form(request.form) + (entry_id,))
+                # replace tag set and delete old rows, insert the new ones
+                cur.execute("DELETE FROM entry_tags WHERE entry_id=%s", (entry_id,))
+                for tag_id in selected:
+                    cur.execute("INSERT INTO entry_tags (entry_id, tag_id) "
+                                "VALUES (%s,%s)", (entry_id, tag_id))
+            return redirect(url_for("list_entries"))
+        except psycopg.errors.UniqueViolation:
+            e = form_as_entry(request.form); e["entry_id"] = entry_id
+            return render_form(e, selected,
+                               "That user already has this episode in their library.")
+        except psycopg.errors.IntegrityError as ex:
+            e = form_as_entry(request.form); e["entry_id"] = entry_id
+            return render_form(e, selected,
+                               f"Invalid data: {ex.diag.message_primary}")
+
+    with get_conn() as conn, conn.cursor() as cur:
+        cur.execute("SELECT * FROM library_entries WHERE entry_id=%s", (entry_id,))
+        entry = cur.fetchone()
+        if entry is None:
+            abort(404)
+        cur.execute("SELECT tag_id FROM entry_tags WHERE entry_id=%s", (entry_id,))
+        selected = [r["tag_id"] for r in cur.fetchall()]
+    return render_form(entry, selected)
+
+@app.route("/entries/<int:entry_id>/delete", methods=["POST"])
+def delete_entry(entry_id):
+    with get_conn() as conn, conn.cursor() as cur:
+        # entry_tags rows are removed automatically (ON DELETE CASCADE)
+        cur.execute("DELETE FROM library_entries WHERE entry_id=%s", (entry_id,))
+    return redirect(url_for("list_entries"))
