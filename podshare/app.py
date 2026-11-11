@@ -170,3 +170,77 @@ def delete_entry(entry_id):
         # entry_tags rows are removed automatically (ON DELETE CASCADE)
         cur.execute("DELETE FROM library_entries WHERE entry_id=%s", (entry_id,))
     return redirect(url_for("list_entries"))
+
+# report with stats
+# ----------------------------------------------------------
+
+@app.route("/report")
+def report():
+    args = request.args
+    where, params = ["1=1"], []
+
+    # fixed SQL fragments are concatenated into the query string
+    # user-supplied vals travel as %s parameters to protect from sql-injection attacks
+    # validate each value (type/range/whitelist) before usage
+    
+    if args.get("user_id"):
+        where.append("le.user_id = %s");        params.append(to_int(args["user_id"]))
+    if args.get("genre_id"):
+        where.append("s.genre_id = %s");        params.append(to_int(args["genre_id"]))
+    if args.get("status"):
+        if args["status"] not in STATUSES:
+            abort(400, "Invalid status")
+        where.append("le.status = %s");         params.append(args["status"])
+    if args.get("date_from"):
+        where.append("le.date_finished >= %s"); params.append(to_date(args["date_from"]))
+    if args.get("date_to"):
+        where.append("le.date_finished <= %s"); params.append(to_date(args["date_to"]))
+    if args.get("min_rating"):
+        where.append("le.rating >= %s");        params.append(to_int(args["min_rating"], 1, 5))
+    where_sql = " AND ".join(where)
+
+    base_from = """
+        FROM library_entries le
+        JOIN episodes e ON e.episode_id = le.episode_id
+        JOIN shows s    ON s.show_id = e.show_id
+        JOIN genres g   ON g.genre_id = s.genre_id
+        JOIN users u    ON u.user_id = le.user_id"""
+
+    with get_conn() as conn, conn.cursor() as cur:
+        # Detail rows
+        cur.execute(f"""
+            SELECT u.username, s.title AS show_title, e.title AS episode_title,
+                   g.name AS genre, e.duration_min, le.status, le.rating,
+                   le.date_finished,
+                   (SELECT string_agg(t.name, ', ' ORDER BY t.name)
+                    FROM entry_tags et JOIN tags t ON t.tag_id = et.tag_id
+                    WHERE et.entry_id = le.entry_id) AS tags
+            {base_from}
+            WHERE {where_sql}
+            ORDER BY le.date_finished DESC NULLS LAST, s.title, e.title""", params)
+        rows = cur.fetchall()
+
+        # Summary statistics over the set
+        cur.execute(f"""
+            SELECT COUNT(*) AS total_entries,
+                   ROUND(AVG(le.rating), 2) AS avg_rating,
+                   ROUND(SUM(e.duration_min) / 60.0, 1) AS total_hours,
+                   ROUND(AVG(e.duration_min), 1) AS avg_episode_min,
+                   ROUND(100.0 * COUNT(*) FILTER (WHERE le.status = 'finished')
+                         / NULLIF(COUNT(*), 0), 1) AS completion_pct
+            {base_from}
+            WHERE {where_sql}""", params)
+        stats = cur.fetchone()
+
+        # Dropdown options built from the database
+        cur.execute("SELECT genre_id, name FROM genres ORDER BY name")
+        genres = cur.fetchall()
+        cur.execute("SELECT user_id, username FROM users ORDER BY username")
+        users = cur.fetchall()
+
+    return render_template("report.html", rows=rows, stats=stats,
+                           genres=genres, users=users, args=args,
+                           statuses=STATUSES)
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", debug=os.environ.get("FLASK_DEBUG") == "1")
