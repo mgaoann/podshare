@@ -8,6 +8,9 @@
 
 <form method="post">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% if entry and entry.entry_id %}
+  <input type="hidden" name="version" value="{{ entry.version }}">
+  {% endif %}
   <p>User:
     <select name="user_id" required>
       {% for u in users %}

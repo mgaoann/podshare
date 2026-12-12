@@ -1,4 +1,4 @@
--- Database schema (PostgreSQL)
+-- Podcast Library Tracker: database schema (PostgreSQL)
 
 DROP TABLE IF EXISTS entry_tags, library_entries, tags, episodes,
                      shows, genres, users CASCADE;
@@ -41,6 +41,7 @@ CREATE TABLE library_entries (
   date_added    DATE NOT NULL DEFAULT CURRENT_DATE,
   date_finished DATE,
   notes         TEXT,
+  version       INT NOT NULL DEFAULT 1,   -- optimistic locking (Stage 3)
   UNIQUE (user_id, episode_id),
   CHECK (status = 'finished' OR date_finished IS NULL)
 );
@@ -56,3 +57,18 @@ CREATE TABLE entry_tags (
   tag_id   INT NOT NULL REFERENCES tags(tag_id) ON DELETE CASCADE,
   PRIMARY KEY (entry_id, tag_id)
 );
+
+-- ---------------------------------------------------------------
+-- Indexes
+-- PRIMARY KEY and UNIQUE constraints already create indexes
+-- (users.username, genres.name, tags.name, library_entries(user_id, episode_id)).
+-- Postgres does NOT automatically index foreign-key columns, so these are added:
+-- ---------------------------------------------------------------
+
+-- Report: filter by user + status + finished-date range
+CREATE INDEX idx_entries_user_status_finished
+  ON library_entries (user_id, status, date_finished);
+
+-- Report: join path genre -> shows -> episodes -> entries
+CREATE INDEX idx_entries_episode ON library_entries (episode_id);
+CREATE INDEX idx_shows_genre ON shows (genre_id);
